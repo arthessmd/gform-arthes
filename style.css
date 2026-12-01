@@ -42,3 +42,4 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--gold-d);
 .small{font-size:.85rem}.err{background:var(--bad-soft);color:var(--bad)}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.ck{width:18px;height:18px;min-height:0;accent-color:var(--gold-d)}

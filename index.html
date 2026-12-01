@@ -9,12 +9,12 @@
 <main class="wrap" id="app"></main><div id="toast"></div>
 <script src="config.js"></script>
 <script>
-let F=[],R={},I={},TPL=clone(DEF),V={p:'list'},K='team',X=null,SQL=0;
+let SEL=new Set(),F=[],R={},I={},TPL=clone(DEF),V={p:'list'},K='team',X=null,SQL=0;
 const link=t=>new URL('form.html?t='+t,location.href).href,isS=x=>x.kind==='solo',nm=()=>K==='solo'?'Solo':'Tim';
 const tok=()=>{const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('')};
 const group=(d,o)=>(d||[]).forEach(x=>(o[x.form_id]??=[]).push(x));
 const cur=()=>F.find(f=>f.id==V.id),fl=f=>(f.fields||DEF)[K]||[];
-const view=(p,id,tab)=>{V={p,id,tab:tab||'link'};X=p==='new'?mk():null;draw();scrollTo(0,0)};
+const view=(p,id,tab)=>{V={p,id,tab:tab||'link'};X=p==='new'?mk():null;SEL.clear();draw();scrollTo(0,0)};
 function mk(f){return f?{id:f.id,title:f.title,date:f.event_date,desc:f.description||'',quota:f.quota||0,solo_quota:f.solo_quota||0,gt:f.group_link_team||'',gs:f.group_link_solo||'',note:f.success_note||'',fields:clone(f.fields||DEF),touched:1}
  :{title:fmt(new Date().toISOString().slice(0,10)),date:new Date().toISOString().slice(0,10),desc:'',quota:0,solo_quota:0,gt:'',gs:'',note:'',fields:clone(TPL)}}
 async function load(){const [f,r,i,s]=await Promise.all([db.from('forms').select('*').order('event_date',{ascending:false}),db.from('registrations').select('*').order('created_at'),db.from('invites').select('*').order('created_at'),db.from('app_settings').select('value').eq('key','default_fields').maybeSingle()]);
@@ -64,8 +64,9 @@ function links(f){const iv=(I[f.id]||[]).filter(x=>isS(x)===(K==='solo')),un=iv.
  return `<div class="card"><h2>Link satu kali pakai: ${nm()}</h2><p class="mut small">Setiap peserta mendapat link sendiri yang otomatis hangus setelah dipakai.</p><div class="row"><input id="n" type="number" min="1" max="200" value="5" style="width:90px" aria-label="Jumlah link"><button class="b pri" onclick="gen()">Buat link</button><button class="b" onclick="cpAll()">Salin semua yang tersedia (${un.length})</button>${iv.length>un.length?`<button class="b dng" onclick="clrI()">Hapus yang sudah dipakai</button>`:''}</div></div>
  <div class="card scroll"><table class="tbl">${iv.map(x=>`<tr><td>${x.used?`<span class="chip">Dipakai</span> ${esc(x.used_by||x.team_name)}`:'<span class="chip gold">Tersedia</span>'}</td><td class="lk">${x.used?'':link(x.token)}</td><td style="text-align:right;white-space:nowrap">${x.used?'':`<button class="b sm" onclick="cp(this,'${link(x.token)}')">Salin</button> `}<button class="b sm dng" onclick="delI('${x.id}')">Hapus</button></td></tr>`).join('')||'<tr><td class="mut">Belum ada link. Buat dulu di atas.</td></tr>'}</table></div>`}
 function regs(f){const q=fl(f),rs=(R[f.id]||[]).filter(x=>isS(x)===(K==='solo'));
- return `<div class="card"><div class="row" style="margin:0"><button class="b" onclick="cpTxt(this)">Salin teks bracket</button><button class="b" onclick="dlTxt()">Unduh TXT</button><button class="b" onclick="dlXls()">Unduh Excel</button></div></div>
- <div class="card scroll"><table class="tbl"><tr><th>#</th>${q.map(x=>`<th>${esc(x.label)}</th>`).join('')}<th></th></tr>${rs.map((r,i)=>`<tr><td>${i+1}</td>${q.map(x=>`<td>${esc((r.answers||{})[x.id])}</td>`).join('')}<td><button class="b sm dng" onclick="delR('${r.id}')">Hapus</button></td></tr>`).join('')||`<tr><td colspan="${q.length+2}" class="mut">Belum ada pendaftar ${nm()}.</td></tr>`}</table></div>`}
+ return `<div class="card"><div class="row" style="margin:0"><button class="b" onclick="cpTxt(this)">Salin teks bracket</button><button class="b" onclick="dlTxt()">Unduh TXT</button><button class="b" onclick="dlXls()">Unduh Excel</button></div>
+ ${F.length>1?`<div class="row"><select id="mvt" style="width:auto;min-width:200px" aria-label="Form tujuan">${F.filter(x=>x.id!=f.id).map(x=>`<option value="${x.id}">${esc(x.title)}</option>`).join('')}</select><button class="b pri" onclick="mvR()">Pindahkan ${nm()} terpilih</button></div><p class="mut small">Centang pendaftar, pilih tanggal tujuan, lalu pindahkan.</p>`:''}</div>
+ <div class="card scroll"><table class="tbl"><tr><th><input type="checkbox" class="ck" onchange="tglAll(this)" aria-label="Pilih semua"></th><th>#</th>${q.map(x=>`<th>${esc(x.label)}</th>`).join('')}<th></th></tr>${rs.map((r,i)=>`<tr><td><input type="checkbox" class="ck" ${SEL.has(r.id)?'checked':''} onchange="tgl('${r.id}')" aria-label="Pilih"></td><td>${i+1}</td>${q.map(x=>`<td>${esc((r.answers||{})[x.id])}</td>`).join('')}<td><button class="b sm dng" onclick="delR('${r.id}')">Hapus</button></td></tr>`).join('')||`<tr><td colspan="${q.length+3}" class="mut">Belum ada pendaftar ${nm()}.</td></tr>`}</table></div>`}
 /* ===== Aksi ===== */
 async function gen(){const n=Math.min(200,Math.max(1,+$('#n').value||1)),{error}=await db.from('invites').insert(Array.from({length:n},()=>({form_id:V.id,token:tok(),kind:K})));if(error)return toast(error.message,1);await load();toast(n+' link dibuat')}
 async function cp(b,u){toast(await copy(u)?'Link tersalin':'Gagal menyalin');}
@@ -77,6 +78,17 @@ function dlXls(){const [f,r]=get(),wb=XLSX.utils.book_new(),w=x=>new Date(x.crea
  for(const k of['team','solo']){const rs=r.filter(x=>isS(x)===(k==='solo'));if(!rs.length&&k==='solo')continue;
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rs.map((x,i)=>({No:i+1,...Object.fromEntries((f.fields||DEF)[k].map(q=>[q.label,(x.answers||{})[q.id]||''])),'Waktu daftar':w(x)}))),k==='solo'?'Solo':'Tim')}
  XLSX.writeFile(wb,'pendaftaran-'+f.title.replace(/\s/g,'-')+'.xlsx')}
+const rowsK=()=>(R[V.id]||[]).filter(x=>isS(x)===(K==='solo'));
+const tgl=id=>SEL.has(id)?SEL.delete(id):SEL.add(id);
+const tglAll=b=>{rowsK().forEach(r=>b.checked?SEL.add(r.id):SEL.delete(r.id));draw()};
+async function mvR(){const ids=rowsK().filter(r=>SEL.has(r.id)),tg=$('#mvt').value,t=F.find(x=>x.id==tg),ex=(R[tg]||[]).filter(e=>isS(e)===(K==='solo'));
+ if(!ids.length)return toast('Centang pendaftar dulu',1);
+ const qt=K==='solo'?t.solo_quota:t.quota;if(qt&&ex.length+ids.length>qt)return toast('Kuota '+t.title+' tidak cukup ('+ex.length+'/'+qt+' terisi)',1);
+ for(const q of (t.fields||DEF)[K].filter(q=>q.unique))for(const r of ids){const v=String((r.answers||{})[q.id]||'').toLowerCase();
+  if(v&&ex.some(e=>String((e.answers||{})[q.id]||'').toLowerCase()===v))return toast(q.label+' "'+(r.answers||{})[q.id]+'" sudah ada di '+t.title,1)}
+ if(!confirm('Pindahkan '+ids.length+' pendaftar '+nm()+' ke '+t.title+'?'))return;
+ const {error}=await db.from('registrations').update({form_id:tg}).in('id',ids.map(r=>r.id));
+ if(error)return toast(error.message,1);SEL.clear();await load();toast(ids.length+' pendaftar dipindahkan ke '+t.title)}
 async function tog(){const f=cur();await db.from('forms').update({is_open:!f.is_open}).eq('id',f.id);load()}
 async function delF(){if(confirm('Hapus form ini beserta semua link dan pendaftarnya?')){await db.from('forms').delete().eq('id',V.id);await load();view('list')}}
 async function delR(id){if(confirm('Hapus pendaftar ini?')){await db.from('registrations').delete().eq('id',id);load()}}
