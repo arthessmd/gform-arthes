@@ -14,14 +14,14 @@ const link=t=>new URL('form.html?t='+t,location.href).href,isS=x=>x.kind==='solo
 const tok=()=>{const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('')};
 const group=(d,o)=>(d||[]).forEach(x=>(o[x.form_id]??=[]).push(x));
 const cur=()=>F.find(f=>f.id==V.id),fl=f=>(f.fields||DEF)[K]||[];
-const view=(p,id,tab)=>{V={p,id,tab:tab||'link'};X=null;draw();scrollTo(0,0)};
+const view=(p,id,tab)=>{V={p,id,tab:tab||'link'};X=p==='new'?mk():null;draw();scrollTo(0,0)};
 function mk(f){return f?{id:f.id,title:f.title,date:f.event_date,desc:f.description||'',quota:f.quota||0,solo_quota:f.solo_quota||0,gt:f.group_link_team||'',gs:f.group_link_solo||'',note:f.success_note||'',fields:clone(f.fields||DEF),touched:1}
  :{title:fmt(new Date().toISOString().slice(0,10)),date:new Date().toISOString().slice(0,10),desc:'',quota:0,solo_quota:0,gt:'',gs:'',note:'',fields:clone(TPL)}}
 async function load(){const [f,r,i,s]=await Promise.all([db.from('forms').select('*').order('event_date',{ascending:false}),db.from('registrations').select('*').order('created_at'),db.from('invites').select('*').order('created_at'),db.from('app_settings').select('value').eq('key','default_fields').maybeSingle()]);
  if(f.error)return $('#app').innerHTML='<div class="card err">Gagal memuat: '+esc(f.error.message)+'</div>';
  SQL=!!s.error||(f.data[0]&&!('fields'in f.data[0]));F=f.data;R={};I={};group(r.data,R);group(i.data,I);if(s.data)TPL=s.data.value;draw()}
 function draw(){const a=$('#app');a.innerHTML=V.p==='new'?newV():V.p==='form'&&cur()?detail():list()}
-const list=()=>`<div class="hd"><div><h1>Form turnamen</h1><p class="mut">Satu form per tanggal. Pilih form untuk membuat link dan melihat pendaftar.</p></div><button class="b pri" onclick="view('new');X=mk()">+ Form baru</button></div>
+const list=()=>`<div class="hd"><div><h1>Form turnamen</h1><p class="mut">Satu form per tanggal. Pilih form untuk membuat link dan melihat pendaftar.</p></div><button class="b pri" onclick="view('new')">+ Form baru</button></div>
  ${SQL?'<div class="card warn"><b>Database belum diperbarui.</b> Jalankan schema.sql terbaru di Supabase SQL Editor.</div>':''}`
  +(F.map(f=>{const a=R[f.id]||[],t=a.filter(x=>!isS(x)).length,s=a.length-t,u=(I[f.id]||[]).filter(x=>!x.used).length;
  return `<a class="fc" href="#" onclick="view('form','${f.id}');return false"><span class="ft" style="color:var(--ink);font-size:1.3rem">${esc(f.title)}</span><span class="chip ${f.is_open?'ok':''}" style="margin:0">${f.is_open?'Dibuka':'Ditutup'}</span>${f.description?`<p class="mut">${esc(f.description)}</p>`:''}<p style="margin-top:8px"><span>Tim <b>${t}${f.quota?'/'+f.quota:''}</b></span><span>Solo <b>${s}${f.solo_quota?'/'+f.solo_quota:''}</b></span><span>Link tersedia <b>${u}</b></span></p></a>`}).join('')||'<p class="mut">Belum ada form.</p>');
