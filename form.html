@@ -1,62 +1,49 @@
 <!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pendaftaran | Arthessmd</title><link rel="stylesheet" href="style.css">
+<title>Pendaftaran | Arthes</title><link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script></head>
-<body><div class="wrap" style="max-width:640px"><header class="hero"><img class="logo" src="logo.png" alt="Arthessmd"><h1 id="t">Pendaftaran</h1><p class="mut" id="d"></p><p id="info" style="color:var(--gold)"></p></header>
-<form id="f" class="panel" hidden>
-<fieldset id="fsTeam" hidden disabled>
-<label>Nama tim</label><input id="tn" required><label>Nama leader</label><input id="ld" required>
-<label>No. WhatsApp</label><input id="wa" type="tel" placeholder="08xxxxxxxxxx atau +62..." required><label>ID game leader</label><input id="gid" inputmode="numeric" required>
-<label>Nickname pemain 1</label><input id="p1" required><label>Nickname pemain 2</label><input id="p2" required><label>Nickname pemain 3</label><input id="p3" required>
-<label>Nickname pemain 4</label><input id="p4" required><label>Nickname pemain 5</label><input id="p5" required>
-<label>Cadangan (boleh kosong, pisahkan dengan koma)</label><input id="sb">
-</fieldset>
-<fieldset id="fsSolo" hidden disabled>
-<label>Nama</label><input id="sn" required autocomplete="name">
-<label>ID game</label><input id="sid" inputmode="numeric" required>
-<label>No. WhatsApp</label><input id="sw" type="tel" placeholder="08xxxxxxxxxx atau +62..." required>
-</fieldset>
-<p class="mut">Link ini hanya bisa dipakai satu kali. Pastikan data sudah benar sebelum mengirim.</p>
-<div class="row"><button class="on" id="go">Kirim pendaftaran</button></div></form>
-<div id="msg" class="panel" hidden></div></div>
+<body><header class="top"><div class="in"><img class="logo" src="logo.png" alt="Arthes"></div></header>
+<main class="wrap nr"><div class="card"><h1 id="t">Pendaftaran</h1><p class="mut" id="d"></p><p id="info"></p>
+<form id="f" hidden><div id="fs"></div><p class="mut small" style="margin-top:18px">Link ini hanya bisa dipakai satu kali. Periksa data sebelum mengirim.</p>
+<div class="acts"><button class="b pri" id="go">Kirim pendaftaran</button></div></form><div id="msg" hidden></div></div></main>
+<div id="toast"></div>
 <script src="config.js"></script>
 <script>
-const tk=new URLSearchParams(location.search).get('t');let S;
+const tk=new URLSearchParams(location.search).get('t'),KEY='arthes:done:'+tk;let S;
 const say=h=>{$('#f').hidden=true;$('#msg').hidden=false;$('#msg').innerHTML=h};
-const solo=()=>S&&S.kind==='solo';
-const waOk=w=>/^\+?\d{9,15}$/.test(w.replace(/[\s-]/g,''));
-const dead={
- invalid:'<b>Link tidak valid.</b> Minta link baru kepada panitia.',
- used:'<b>Link ini sudah dipakai.</b> Setiap link hanya bisa digunakan satu kali.',
- closed:'<b>Pendaftaran sudah ditutup.</b>',
- full:'<b>Kuota penuh.</b> Pendaftaran tidak dapat dilanjutkan.'};
+const solo=()=>S&&S.kind==='solo',waOk=w=>/^\+?\d{9,15}$/.test(w.replace(/[\s-]/g,''));
+const dead={invalid:'<b>Link tidak valid.</b> Minta link baru kepada panitia.',used:'<b>Link ini sudah dipakai.</b> Setiap link hanya bisa digunakan satu kali.',closed:'<b>Pendaftaran sudah ditutup.</b>',full:'<b>Kuota penuh.</b> Pendaftaran tidak dapat dilanjutkan.'};
+const field=q=>{const id='q_'+q.id,r=q.required?'required':'',lb=`<label for="${id}">${esc(q.label)}${q.required?'':' <span class="opt">(opsional)</span>'}</label>`;
+ if(q.type==='long')return lb+`<textarea id="${id}" rows="3" ${r}></textarea>`;
+ if(q.type==='tel')return lb+`<input id="${id}" type="tel" inputmode="tel" placeholder="08xxxxxxxxxx atau +62..." ${r}>`;
+ return lb+`<input id="${id}" ${q.type==='num'?'inputmode="numeric"':''} autocomplete="off" ${r}>`};
+const done=d=>{const gl=/^https?:\/\//i.test(d.gl||'')?d.gl:'';
+ say(`<div class="tick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#2a1d00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+ <h2>Berhasil mendaftar</h2><p><b>${esc(d.who)}</b> sudah terdaftar di ${esc(d.title)}.</p>${d.note?`<p>${esc(d.note)}</p>`:''}
+ ${gl?`<div class="acts"><a class="b pri" href="${esc(gl)}" target="_blank" rel="noopener">Gabung grup</a><div class="two"><button class="b" id="cp">Salin link</button><button class="b" id="sh">Bagikan</button></div></div><p class="mut small lk">${esc(gl)}</p>`:'<p class="mut">Simpan screenshot halaman ini sebagai bukti.</p>'}`);
+ if(gl){$('#cp').onclick=async()=>toast(await copy(gl)?'Link grup tersalin':'Gagal menyalin',0);
+  $('#sh').onclick=async()=>{const text='Ayo gabung grup '+d.title+': '+gl;
+   try{if(navigator.share)await navigator.share({title:d.title,text,url:gl});else open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener')}catch(e){}}}};
 (async()=>{
  if(!tk)return say(dead.invalid);
  const {data,error}=await db.rpc('check_invite',{p_token:tk});
  if(error||!data)return say('<b>Gagal memuat form.</b> Coba muat ulang halaman.');
- S=data;
- if(S.status==='invalid')return say(dead.invalid);
- $('#t').textContent='Pendaftaran '+(solo()?'Solo ':'')+S.title;$('#d').textContent=S.description||'';
+ S=data;if(S.status==='invalid')return say(dead.invalid);
+ $('#t').textContent=S.title;$('#d').textContent=S.description||'';
+ if(S.status==='used'){try{const d=JSON.parse(localStorage.getItem(KEY));if(d)return done(d)}catch(e){}}
  if(S.status!=='ok')return say(dead[S.status]);
- if(S.quota)$('#info').textContent='Sisa slot '+(solo()?'solo':'tim')+': '+Math.max(0,S.quota-S.count);
- const on=$(solo()?'#fsSolo':'#fsTeam');on.hidden=false;on.disabled=false;
- $('#f').hidden=false})();
-$('#f').onsubmit=async e=>{e.preventDefault();const go=$('#go');go.disabled=true;
- const v=k=>$('#'+k).value.trim(),bad=m=>{alert(m);go.disabled=false};
- let args,label;
- if(solo()){
-  if(!waOk(v('sw')))return bad('Nomor WhatsApp tidak valid.');
-  label=v('sn');args={p_token:tk,p_team:null,p_leader:label,p_wa:v('sw'),p_gid:v('sid'),p_players:[],p_subs:[]};
- }else{
-  if(!waOk(v('wa')))return bad('Nomor WhatsApp tidak valid.');
-  label=v('tn');args={p_token:tk,p_team:label,p_leader:v('ld'),p_wa:v('wa'),p_gid:v('gid'),
-   p_players:[1,2,3,4,5].map(k=>v('p'+k)),p_subs:v('sb').split(',').map(s=>s.trim()).filter(Boolean)};
- }
- const {data:res,error}=await db.rpc('submit_registration',args);
+ $('#info').innerHTML=`<span class="chip gold">${solo()?'Solo':'Tim'}</span>`+(S.quota?` <span class="chip">Sisa slot ${Math.max(0,S.quota-S.count)}</span>`:'');
+ $('#fs').innerHTML=S.fields.map(field).join('');$('#f').hidden=false})();
+$('#f').onsubmit=async e=>{e.preventDefault();const go=$('#go');go.disabled=true;const bad=m=>{toast(m,1);go.disabled=false};
+ const a={};for(const q of S.fields){const v=$('#q_'+q.id).value.trim();if(q.type==='tel'&&v&&!waOk(v))return bad(q.label+' tidak valid.');a[q.id]=v}
+ const {data:r,error}=await db.rpc('submit_registration',{p_token:tk,p_answers:a});
  if(error)return bad('Gagal mengirim: '+error.message);
- const r=res&&res.status;
- if(r==='duplicate')return bad(solo()?'ID game ini sudah terdaftar untuk tanggal ini.':'Nama tim sudah terdaftar. Gunakan nama lain.');
- if(r==='incomplete')return bad('Semua kolom wajib diisi.');
- if(r!=='ok')return say(dead[r]||dead.invalid);
- const gl=/^https?:\/\//i.test(res.group_link||'')?res.group_link:'';
- say(`<h2 style="margin-top:0">Berhasil mendaftar</h2><p>${solo()?'Peserta solo':'Tim'} <b>${esc(label)}</b> sudah terdaftar untuk ${esc(S.title)}.</p>${res.note?`<p>${esc(res.note)}</p>`:''}${gl?`<p>Silakan gabung ke grup berikut:</p><div class="row"><a class="btn gold" href="${esc(gl)}" target="_blank" rel="noopener">Gabung grup</a></div><p class="mut" style="word-break:break-all">${esc(gl)}</p>`:''}<p class="mut">Link pendaftaran ini sudah tidak bisa dipakai lagi. Simpan link grup di atas atau screenshot halaman ini, karena tidak akan ditampilkan lagi.</p>`)};
+ if(r.status==='duplicate')return bad(r.field+' ini sudah terdaftar.');
+ if(r.status==='incomplete')return bad('Isi dulu: '+r.field);
+ if(r.status!=='ok')return say(dead[r.status]||dead.invalid);
+ const d={who:r.who,title:S.title,gl:r.group_link||'',note:r.note||''};
+ try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}
+ done(d)};
 </script></body></html>

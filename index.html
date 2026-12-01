@@ -1,77 +1,86 @@
 <!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Gform Arthes</title><link rel="stylesheet" href="style.css">
+<title>Gform Arthes</title><link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script></head>
-<body><div class="wrap"><header class="hero"><img class="logo" src="logo.png" alt="Arthessmd"><h1>Gform Arthes</h1><p class="mut">Buat form per tanggal, bagikan link sekali pakai (tim atau solo), lalu ekspor hasilnya.</p></header>
-<div class="panel"><h2 style="margin-top:0">Buat form baru</h2>
-<label>Tanggal turnamen</label><input id="dt" type="date"><label>Deskripsi singkat (boleh kosong)</label><input id="ds">
-<div class="cols2"><div><label>Kuota tim (0 = tanpa batas)</label><input id="qt" type="number" min="0" value="0"></div>
-<div><label>Kuota solo (0 = tanpa batas)</label><input id="qs" type="number" min="0" value="0"></div></div>
-<div class="cols2"><div><label>Link grup Tim (tampil setelah berhasil daftar)</label><input id="gt" placeholder="https://chat.whatsapp.com/..."></div>
-<div><label>Link grup Solo (tampil setelah berhasil daftar)</label><input id="gs" placeholder="https://chat.whatsapp.com/..."></div></div>
-<label>Pesan tambahan di halaman berhasil (boleh kosong)</label><input id="gn" placeholder="Contoh: Wajib masuk grup sebelum hari H">
-<div class="row"><button class="on" onclick="create()">Buat form</button></div></div>
-<div id="new"></div><h2>Form yang sudah dibuat</h2><div id="l"></div></div>
+<body><header class="top"><div class="in"><img class="logo" src="logo.png" alt="Arthes"><span class="who">Gform Arthes</span></div></header>
+<main class="wrap" id="app"></main><div id="toast"></div>
 <script src="config.js"></script>
 <script>
-let F=[],R={},I={},TB={};$('#dt').valueAsDate=new Date();
-const link=t=>new URL('form.html?t='+t,location.href).href;
+let F=[],R={},I={},TPL=clone(DEF),V={p:'list'},K='team',X=null,SQL=0;
+const link=t=>new URL('form.html?t='+t,location.href).href,isS=x=>x.kind==='solo',nm=()=>K==='solo'?'Solo':'Tim';
 const tok=()=>{const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('')};
 const group=(d,o)=>(d||[]).forEach(x=>(o[x.form_id]??=[]).push(x));
-const isSolo=x=>x.kind==='solo', tab=id=>TB[id]||'team', setTab=(id,k)=>{TB[id]=k;draw()};
-async function load(){const [f,r,i]=await Promise.all([db.from('forms').select('*').order('event_date',{ascending:false}),db.from('registrations').select('*').order('created_at'),db.from('invites').select('*').order('created_at')]);
- if(f.error)return $('#l').innerHTML='<p class="mut">Gagal memuat: '+esc(f.error.message)+'</p>';
- F=f.data;R={};I={};group(r.data,R);group(i.data,I);draw()}
-function draw(){const open=new Set([...document.querySelectorAll('details[open]')].map(d=>d.id));
- $('#l').innerHTML=F.map(f=>{
-  const solo=tab(f.id)==='solo',nm=solo?'Solo':'Tim',all=R[f.id]||[],
-   rs=all.filter(x=>isSolo(x)==solo),iv=(I[f.id]||[]).filter(x=>isSolo(x)==solo),un=iv.filter(x=>!x.used),
-   nS=all.filter(isSolo).length,nT=all.length-nS,iK='i'+f.id+tab(f.id),rK='r'+f.id+tab(f.id);
-  const head=solo?'<th>#</th><th>Nama</th><th>ID Game</th><th>WhatsApp</th><th></th>':'<th>#</th><th>Tim</th><th>Leader</th><th>ID Game</th><th>WhatsApp</th><th></th>';
-  const body=rs.map((r,i)=>solo
-   ?`<tr><td>${i+1}</td><td>${esc(r.leader)}</td><td>${esc(r.leader_game_id)}</td><td>${esc(r.whatsapp)}</td><td><button onclick="delR('${r.id}')">Hapus</button></td></tr>`
-   :`<tr><td>${i+1}</td><td>${esc(r.team_name)}</td><td>${esc(r.leader)}</td><td>${esc(r.leader_game_id)}</td><td>${esc(r.whatsapp)}</td><td><button onclick="delR('${r.id}')">Hapus</button></td></tr>`).join('');
-  return `<div class="panel"><div style="font:italic 700 1.4rem 'Chakra Petch'">${esc(f.title)} <span class="tag">${f.is_open?'dibuka':'ditutup'}</span></div>
- <p class="mut" style="margin:2px 0 10px">${esc(f.description)}</p>
- <div class="row seg"><button class="${solo?'':'on'}" onclick="setTab('${f.id}','team')">Tim (${nT}${f.quota?'/'+f.quota:''})</button><button class="${solo?'on':''}" onclick="setTab('${f.id}','solo')">Solo (${nS}${f.solo_quota?'/'+f.solo_quota:''})</button></div>
- <div class="row"><input id="n${f.id}" type="number" min="1" max="200" value="5" style="width:90px"><button class="on" onclick="gen('${f.id}')">Buat link ${nm} satu kali pakai</button><button onclick="cpAll('${f.id}',this)">Salin semua link ${nm} belum dipakai (${un.length})</button></div>
- <details id="${iK}" ${open.has(iK)?'open':''}><summary>Link ${nm} (${iv.length-un.length} dipakai dari ${iv.length})</summary><div class="row"><button onclick="clrI('${f.id}',true)">Hapus semua link ${nm} terpakai (${iv.length-un.length})</button><button onclick="clrI('${f.id}',false)">Hapus semua link ${nm} belum dipakai (${un.length})</button></div><div style="overflow-x:auto"><table>${iv.map((x,k)=>`<tr><td>${k+1}</td><td>${x.used?'Dipakai: '+esc(x.used_by||x.team_name):'Belum dipakai'}</td><td style="word-break:break-all"><small>${x.used?'':link(x.token)}</small></td><td>${x.used?'':`<button onclick="cp(this,'${link(x.token)}')">Salin</button>`}</td><td><button onclick="delI('${x.id}')">Hapus link</button></td></tr>`).join('')}</table></div></details>
- <details id="${rK}" ${open.has(rK)?'open':''}><summary>Daftar pendaftar ${nm} (${rs.length})</summary><div style="overflow-x:auto"><table><tr>${head}</tr>${body||'<tr><td colspan="6" class="mut">Belum ada pendaftar '+nm+'.</td></tr>'}</table></div></details>
- <details id="g${f.id}" ${open.has('g'+f.id)?'open':''}><summary>Link grup &amp; pesan setelah berhasil daftar</summary>
- <label>Link grup Tim</label><input id="gt${f.id}" value="${esc(f.group_link_team)}" placeholder="https://chat.whatsapp.com/...">
- <label>Link grup Solo</label><input id="gs${f.id}" value="${esc(f.group_link_solo)}" placeholder="https://chat.whatsapp.com/...">
- <label>Pesan tambahan (boleh kosong)</label><input id="gn${f.id}" value="${esc(f.success_note)}">
- <p class="mut" style="margin:6px 0">Hanya muncul di halaman berhasil, setelah peserta selesai mengirim form. Kosongkan kalau tidak perlu.</p>
- <div class="row"><button class="on" onclick="saveG('${f.id}')">Simpan</button></div></details>
- <div class="row"><button onclick="cpTxt('${f.id}',this)">Salin teks bracket</button><button onclick="dlTxt('${f.id}')">Unduh TXT</button><button onclick="dlXls('${f.id}')">Unduh Excel (Tim &amp; Solo)</button><button onclick="tog('${f.id}',${!f.is_open})">${f.is_open?'Tutup form':'Buka form'}</button><button onclick="delF('${f.id}')">Hapus form</button></div></div>`}).join('')||'<p class="mut">Belum ada form.</p>'}
-async function create(){const d=$('#dt').value;if(!d)return alert('Pilih tanggal dulu.');
- const bl=[$('#gt').value,$('#gs').value].map(x=>x.trim()).filter(Boolean).find(x=>!/^https?:\/\//i.test(x));if(bl)return alert('Link grup harus diawali http:// atau https://');
- const {data,error}=await db.from('forms').insert({title:fmt(d),event_date:d,description:$('#ds').value.trim(),quota:+$('#qt').value||0,solo_quota:+$('#qs').value||0,group_link_team:$('#gt').value.trim(),group_link_solo:$('#gs').value.trim(),success_note:$('#gn').value.trim()}).select().single();
- if(error)return alert(error.message);
- $('#new').innerHTML=`<div class="panel ok"><b>Form ${esc(data.title)} dibuat.</b> Sekarang buat link satu kali pakai (tim atau solo) untuk peserta di bagian bawah.</div>`;load()}
-async function gen(id){const n=Math.min(200,Math.max(1,+$('#n'+id).value||1)),kind=tab(id);
- const {error}=await db.from('invites').insert(Array.from({length:n},()=>({form_id:id,token:tok(),kind})));if(error)return alert(error.message);
- await load();const d=document.getElementById('i'+id+kind);if(d)d.open=true}
-function cp(b,u){navigator.clipboard.writeText(u);b.textContent='Tersalin'}
-function cpAll(id,b){const kind=tab(id),u=(I[id]||[]).filter(x=>!x.used&&(isSolo(x)?'solo':'team')==kind).map(x=>link(x.token));if(!u.length)return alert('Belum ada link '+(kind=='solo'?'Solo':'Tim')+' yang tersedia. Buat link dulu.');navigator.clipboard.writeText(u.join('\n'));b.textContent=u.length+' link tersalin'}
-const get=id=>[F.find(f=>f.id==id),R[id]||[]];
-function cpTxt(id,b){const [f,r]=get(id);navigator.clipboard.writeText(toTxt(f,r));b.textContent='Teks tersalin'}
-function dlTxt(id){const [f,r]=get(id);save('pendaftaran-'+f.title.replace(/\s/g,'-')+'.txt',new Blob([toTxt(f,r)],{type:'text/plain'}))}
-function dlXls(id){const [f,r]=get(id),T=r.filter(x=>!isSolo(x)),S=r.filter(isSolo),w=x=>new Date(x.created_at).toLocaleString('id-ID');
- const teams=T.map((x,i)=>({No:i+1,'Nama Tim':x.team_name,'Nama Leader':x.leader,'No. WhatsApp':x.whatsapp,'ID Game Leader':x.leader_game_id,'Pemain 1':x.players[0]||'','Pemain 2':x.players[1]||'','Pemain 3':x.players[2]||'','Pemain 4':x.players[3]||'','Pemain 5':x.players[4]||'',Cadangan:(x.substitutes||[]).join(', '),'Waktu daftar':w(x)}));
- const solos=S.map((x,i)=>({No:i+1,Nama:x.leader,'ID Game':x.leader_game_id,'No. WhatsApp':x.whatsapp,'Waktu daftar':w(x)}));
- const wb=XLSX.utils.book_new();
- if(teams.length||!solos.length)XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(teams),'Tim');
- if(solos.length)XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(solos),'Solo');
+const cur=()=>F.find(f=>f.id==V.id),fl=f=>(f.fields||DEF)[K]||[];
+const view=(p,id,tab)=>{V={p,id,tab:tab||'link'};X=null;draw();scrollTo(0,0)};
+function mk(f){return f?{id:f.id,title:f.title,date:f.event_date,desc:f.description||'',quota:f.quota||0,solo_quota:f.solo_quota||0,gt:f.group_link_team||'',gs:f.group_link_solo||'',note:f.success_note||'',fields:clone(f.fields||DEF),touched:1}
+ :{title:fmt(new Date().toISOString().slice(0,10)),date:new Date().toISOString().slice(0,10),desc:'',quota:0,solo_quota:0,gt:'',gs:'',note:'',fields:clone(TPL)}}
+async function load(){const [f,r,i,s]=await Promise.all([db.from('forms').select('*').order('event_date',{ascending:false}),db.from('registrations').select('*').order('created_at'),db.from('invites').select('*').order('created_at'),db.from('app_settings').select('value').eq('key','default_fields').maybeSingle()]);
+ if(f.error)return $('#app').innerHTML='<div class="card err">Gagal memuat: '+esc(f.error.message)+'</div>';
+ SQL=!!s.error||(f.data[0]&&!('fields'in f.data[0]));F=f.data;R={};I={};group(r.data,R);group(i.data,I);if(s.data)TPL=s.data.value;draw()}
+function draw(){const a=$('#app');a.innerHTML=V.p==='new'?newV():V.p==='form'&&cur()?detail():list()}
+const list=()=>`<div class="hd"><div><h1>Form turnamen</h1><p class="mut">Satu form per tanggal. Pilih form untuk membuat link dan melihat pendaftar.</p></div><button class="b pri" onclick="view('new');X=mk()">+ Form baru</button></div>
+ ${SQL?'<div class="card warn"><b>Database belum diperbarui.</b> Jalankan schema.sql terbaru di Supabase SQL Editor.</div>':''}`
+ +(F.map(f=>{const a=R[f.id]||[],t=a.filter(x=>!isS(x)).length,s=a.length-t,u=(I[f.id]||[]).filter(x=>!x.used).length;
+ return `<a class="fc" href="#" onclick="view('form','${f.id}');return false"><span class="ft" style="color:var(--ink);font-size:1.3rem">${esc(f.title)}</span><span class="chip ${f.is_open?'ok':''}" style="margin:0">${f.is_open?'Dibuka':'Ditutup'}</span>${f.description?`<p class="mut">${esc(f.description)}</p>`:''}<p style="margin-top:8px"><span>Tim <b>${t}${f.quota?'/'+f.quota:''}</b></span><span>Solo <b>${s}${f.solo_quota?'/'+f.solo_quota:''}</b></span><span>Link tersedia <b>${u}</b></span></p></a>`}).join('')||'<p class="mut">Belum ada form.</p>');
+/* ===== Editor (dipakai untuk form baru dan pengaturan form) ===== */
+const TY={text:'Teks singkat',tel:'Nomor WhatsApp',num:'Angka (ID game)',long:'Teks panjang'};
+const kinds=()=>`<div class="seg">${['team','solo'].map(k=>`<button class="${K===k?'on':''}" onclick="K='${k}';draw()">${k=='team'?'Tim':'Solo'}</button>`).join('')}</div>`;
+const qs=()=>X.fields[K].map((q,i)=>`<div class="q"><div class="q1"><input data-q="${i}:label" value="${esc(q.label)}" aria-label="Pertanyaan"><select data-q="${i}:type" aria-label="Jenis">${Object.entries(TY).map(([v,l])=>`<option value="${v}" ${q.type==v?'selected':''}>${l}</option>`).join('')}</select><span class="ia"><button class="b sm" onclick="mv(${i},-1)" aria-label="Naik">↑</button><button class="b sm" onclick="mv(${i},1)" aria-label="Turun">↓</button><button class="b sm dng" onclick="rm(${i})">Hapus</button></span></div><label class="chk"><input type="checkbox" data-q="${i}:required" ${q.required?'checked':''}>Wajib diisi</label></div>`).join('')||'<p class="mut">Belum ada pertanyaan.</p>';
+const inp=(k,l,t)=>`<div><label>${l}</label><input ${t?`type="${t}" min="0"`:''} data-d="${k}" value="${esc(X[k]??'')}"></div>`;
+const editor=ed=>`<div class="card"><h2>Informasi form</h2><label>Nama form</label><input data-d="title" value="${esc(X.title)}"><p class="mut small">Tampil sebagai judul di halaman pendaftaran.</p>
+ <div class="g2">${inp('date','Tanggal','date')}${inp('desc','Deskripsi (opsional)')}</div><div class="g2">${inp('quota','Kuota tim (0 = bebas)','number')}${inp('solo_quota','Kuota solo (0 = bebas)','number')}</div></div>
+ <div class="card"><h2>Setelah peserta mendaftar</h2><div class="g2">${inp('gt','Link grup Tim')}${inp('gs','Link grup Solo')}</div><label>Pesan tambahan (opsional)</label><input data-d="note" value="${esc(X.note)}" placeholder="Contoh: Wajib masuk grup sebelum hari H"></div>
+ <div class="card"><div class="hd" style="margin-top:0"><div><h2>Pertanyaan</h2><p class="mut small">Mulai dari template default. Ubah, hapus, atau tambah sesukamu.</p></div>${kinds()}</div><div id="ql">${qs()}</div>
+ <div class="row"><button class="b" onclick="addQ()">+ Tambah pertanyaan</button><button class="b" onclick="tplSave()">Jadikan template default</button><button class="b" onclick="tplUse()">Pakai template default</button>${V.p==='new'||!DEF?'':'<button class="b" onclick="tplReset()">Template bawaan</button>'}</div></div>
+ <div class="bar">${ed?'':'<button class="b" onclick="view(\'list\')">Batal</button>'}<button class="b pri" onclick="saveF()">${ed?'Simpan perubahan':'Buat form'}</button></div>`;
+const newV=()=>`<a class="back" onclick="view('list')">← Semua form</a><div class="hd"><h1>Form baru</h1></div>${editor(0)}`;
+document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(!X)return;
+ if(d.d){X[d.d]=t.value;if(d.d==='title')X.touched=1;if(d.d==='date'&&!X.touched&&t.value){X.title=fmt(t.value);$('[data-d=title]').value=X.title}}
+ if(d.q){const [i,k]=d.q.split(':');X.fields[K][i][k]=t.type==='checkbox'?t.checked:t.value}});
+const drawQ=()=>$('#ql').innerHTML=qs();
+const addQ=()=>{X.fields[K].push({id:'q'+Math.random().toString(36).slice(2,7),label:'Pertanyaan baru',type:'text',required:true});drawQ()};
+const rm=i=>{X.fields[K].splice(i,1);drawQ()};
+const mv=(i,d)=>{const l=X.fields[K];if(!l[i+d])return;[l[i],l[i+d]]=[l[i+d],l[i]];drawQ()};
+async function tplSave(){const {error}=await db.from('app_settings').upsert({key:'default_fields',value:X.fields});if(error)return toast(error.message,1);TPL=clone(X.fields);toast('Template default tersimpan')}
+const tplUse=()=>{if(confirm('Ganti pertanyaan '+nm()+' dengan template default?')){X.fields[K]=clone(TPL[K]);drawQ()}};
+const tplReset=()=>{if(confirm('Kembalikan template default ke pertanyaan bawaan?')){db.from('app_settings').delete().eq('key','default_fields').then(()=>{TPL=clone(DEF);toast('Template dikembalikan')})}};
+async function saveF(){const d=X;if(!d.date)return toast('Pilih tanggal dulu',1);if(!d.title.trim())return toast('Nama form wajib diisi',1);
+ if([d.gt,d.gs].some(x=>x.trim()&&!/^https?:\/\//i.test(x.trim())))return toast('Link grup harus diawali http:// atau https://',1);
+ for(const k of['team','solo'])for(const q of d.fields[k])if(!q.label.trim())return toast('Ada pertanyaan tanpa nama ('+(k=='team'?'Tim':'Solo')+')',1);
+ if(!d.fields.team.length||!d.fields.solo.length)return toast('Minimal satu pertanyaan untuk Tim dan Solo',1);
+ const row={title:d.title.trim(),event_date:d.date,description:d.desc.trim(),quota:+d.quota||0,solo_quota:+d.solo_quota||0,group_link_team:d.gt.trim(),group_link_solo:d.gs.trim(),success_note:d.note.trim(),fields:d.fields};
+ const q=d.id?db.from('forms').update(row).eq('id',d.id).select().single():db.from('forms').insert(row).select().single(),{data,error}=await q;
+ if(error)return toast(error.message,1);await load();toast('Tersimpan');view('form',data.id,d.id?'set':'link')}
+/* ===== Detail form ===== */
+function detail(){const f=cur();if(!X&&V.tab==='set')X=mk(f);
+ const a=R[f.id]||[],t=a.filter(x=>!isS(x)).length,s=a.length-t,tb=(k,l)=>`<a class="${V.tab===k?'on':''}" onclick="V.tab='${k}';X=null;draw()">${l}</a>`;
+ return `<a class="back" onclick="view('list')">← Semua form</a><div class="hd"><div><h1>${esc(f.title)}</h1><p class="mut">${esc(f.description)}</p></div><div class="row" style="margin:0"><button class="b" onclick="tog()">${f.is_open?'Tutup form':'Buka form'}</button><button class="b dng" onclick="delF()">Hapus form</button></div></div>
+ <div class="hd" style="margin-bottom:0"><span class="chip ${f.is_open?'ok':''}">${f.is_open?'Dibuka':'Ditutup'}</span>${V.tab==='set'?'':`<div class="seg"><button class="${K==='team'?'on':''}" onclick="K='team';draw()">Tim (${t}${f.quota?'/'+f.quota:''})</button><button class="${K==='solo'?'on':''}" onclick="K='solo';draw()">Solo (${s}${f.solo_quota?'/'+f.solo_quota:''})</button></div>`}</div>
+ <div class="tabs">${tb('link','Link')}${tb('reg','Pendaftar')}${tb('set','Pengaturan')}</div>${V.tab==='reg'?regs(f):V.tab==='set'?editor(1):links(f)}`}
+function links(f){const iv=(I[f.id]||[]).filter(x=>isS(x)===(K==='solo')),un=iv.filter(x=>!x.used);
+ return `<div class="card"><h2>Link satu kali pakai: ${nm()}</h2><p class="mut small">Setiap peserta mendapat link sendiri yang otomatis hangus setelah dipakai.</p><div class="row"><input id="n" type="number" min="1" max="200" value="5" style="width:90px" aria-label="Jumlah link"><button class="b pri" onclick="gen()">Buat link</button><button class="b" onclick="cpAll()">Salin semua yang tersedia (${un.length})</button>${iv.length>un.length?`<button class="b dng" onclick="clrI()">Hapus yang sudah dipakai</button>`:''}</div></div>
+ <div class="card scroll"><table class="tbl">${iv.map(x=>`<tr><td>${x.used?`<span class="chip">Dipakai</span> ${esc(x.used_by||x.team_name)}`:'<span class="chip gold">Tersedia</span>'}</td><td class="lk">${x.used?'':link(x.token)}</td><td style="text-align:right;white-space:nowrap">${x.used?'':`<button class="b sm" onclick="cp(this,'${link(x.token)}')">Salin</button> `}<button class="b sm dng" onclick="delI('${x.id}')">Hapus</button></td></tr>`).join('')||'<tr><td class="mut">Belum ada link. Buat dulu di atas.</td></tr>'}</table></div>`}
+function regs(f){const q=fl(f),rs=(R[f.id]||[]).filter(x=>isS(x)===(K==='solo'));
+ return `<div class="card"><div class="row" style="margin:0"><button class="b" onclick="cpTxt(this)">Salin teks bracket</button><button class="b" onclick="dlTxt()">Unduh TXT</button><button class="b" onclick="dlXls()">Unduh Excel</button></div></div>
+ <div class="card scroll"><table class="tbl"><tr><th>#</th>${q.map(x=>`<th>${esc(x.label)}</th>`).join('')}<th></th></tr>${rs.map((r,i)=>`<tr><td>${i+1}</td>${q.map(x=>`<td>${esc((r.answers||{})[x.id])}</td>`).join('')}<td><button class="b sm dng" onclick="delR('${r.id}')">Hapus</button></td></tr>`).join('')||`<tr><td colspan="${q.length+2}" class="mut">Belum ada pendaftar ${nm()}.</td></tr>`}</table></div>`}
+/* ===== Aksi ===== */
+async function gen(){const n=Math.min(200,Math.max(1,+$('#n').value||1)),{error}=await db.from('invites').insert(Array.from({length:n},()=>({form_id:V.id,token:tok(),kind:K})));if(error)return toast(error.message,1);await load();toast(n+' link dibuat')}
+async function cp(b,u){toast(await copy(u)?'Link tersalin':'Gagal menyalin');}
+async function cpAll(){const u=(I[V.id]||[]).filter(x=>!x.used&&isS(x)===(K==='solo')).map(x=>link(x.token));if(!u.length)return toast('Belum ada link tersedia',1);toast(await copy(u.join('\n'))?u.length+' link tersalin':'Gagal menyalin')}
+const get=()=>[cur(),R[V.id]||[]];
+async function cpTxt(){const [f,r]=get();toast(await copy(toTxt(f,r))?'Teks tersalin':'Gagal menyalin')}
+function dlTxt(){const [f,r]=get();save('pendaftaran-'+f.title.replace(/\s/g,'-')+'.txt',new Blob([toTxt(f,r)],{type:'text/plain'}))}
+function dlXls(){const [f,r]=get(),wb=XLSX.utils.book_new(),w=x=>new Date(x.created_at).toLocaleString('id-ID');
+ for(const k of['team','solo']){const rs=r.filter(x=>isS(x)===(k==='solo'));if(!rs.length&&k==='solo')continue;
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rs.map((x,i)=>({No:i+1,...Object.fromEntries((f.fields||DEF)[k].map(q=>[q.label,(x.answers||{})[q.id]||''])),'Waktu daftar':w(x)}))),k==='solo'?'Solo':'Tim')}
  XLSX.writeFile(wb,'pendaftaran-'+f.title.replace(/\s/g,'-')+'.xlsx')}
-async function saveG(id){const v=k=>$('#'+k+id).value.trim(),t=v('gt'),s=v('gs');
- if([t,s].some(x=>x&&!/^https?:\/\//i.test(x)))return alert('Link grup harus diawali http:// atau https://');
- const {error}=await db.from('forms').update({group_link_team:t,group_link_solo:s,success_note:v('gn')}).eq('id',id);
- if(error)return alert(error.message);alert('Tersimpan.');load()}
-async function tog(id,v){await db.from('forms').update({is_open:v}).eq('id',id);load()}
-async function delF(id){if(confirm('Hapus form ini beserta semua link dan pendaftarnya?')){await db.from('forms').delete().eq('id',id);load()}}
+async function tog(){const f=cur();await db.from('forms').update({is_open:!f.is_open}).eq('id',f.id);load()}
+async function delF(){if(confirm('Hapus form ini beserta semua link dan pendaftarnya?')){await db.from('forms').delete().eq('id',V.id);await load();view('list')}}
 async function delR(id){if(confirm('Hapus pendaftar ini?')){await db.from('registrations').delete().eq('id',id);load()}}
-async function clrI(id,used){const kind=tab(id),nm=kind=='solo'?'Solo':'Tim';if(confirm(used?'Hapus semua link '+nm+' yang sudah dipakai? Data pendaftar tidak ikut terhapus.':'Hapus semua link '+nm+' yang belum dipakai?')){await db.from('invites').delete().eq('form_id',id).eq('kind',kind).eq('used',used);load()}}
 async function delI(id){if(confirm('Hapus link ini?')){await db.from('invites').delete().eq('id',id);load()}}
+async function clrI(){if(confirm('Hapus semua link '+nm()+' yang sudah dipakai? Data pendaftar tidak ikut terhapus.')){await db.from('invites').delete().eq('form_id',V.id).eq('kind',K).eq('used',true);load()}}
 load();
 </script></body></html>
